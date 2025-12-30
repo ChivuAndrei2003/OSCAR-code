@@ -58,6 +58,7 @@
 #include "SleepLib/loader_plugins/resvent_loader.h"
 #include "SleepLib/loader_plugins/vrem_loader.h"
 #include "SleepLib/loader_plugins/bmc_loader.h"
+#include "SleepLib/loader_plugins/yuwell_loader.h"
 
 MainWindow *mainwin = nullptr;
 extern bool openOk;
@@ -750,6 +751,7 @@ int main(int argc, char *argv[]) {
     ResventLoader::Register();
     BmcLoader::Register();
     VREMLoader::Register();
+    YuwellLoader::Register();
 
 
     // Begin logging device connection activity.
