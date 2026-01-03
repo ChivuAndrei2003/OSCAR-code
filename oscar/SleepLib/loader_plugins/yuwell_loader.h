@@ -26,6 +26,13 @@ class YuwellLoader : public CPAPLoader
     virtual int OpenMachine(Machine *mach, const QString & path, const QString & serialPath);
     virtual bool OpenSession(Machine *mach, const QString & filename);
 
+    virtual MachineInfo newInfo() {
+        return MachineInfo(MT_CPAP, 0, yuwell_class_name, QObject::tr("Yuwell"),
+                           QString(), QString(), QString(), QObject::tr("Yuwell"),
+                           QDateTime::currentDateTime(), yuwell_data_version);
+    }
+
+
   protected:
     QMap<SessionID, Session *> Sessions;
     bool calc_leaks = true;

@@ -12,7 +12,14 @@ ChannelID Yuwell_Humidity;
 
 YuwellLoader::YuwellLoader() {
     m_type = MT_CPAP;
+
+    const QString YUWELL_ICON = ":/icons/yuwell.png";
+
+    QString s = newInfo().series;
+    m_pixmap_paths[s] = YUWELL_ICON;
+    m_pixmaps[s] = QPixmap(YUWELL_ICON);
 }
+
 YuwellLoader::~YuwellLoader() {}
 
 bool yuwell_initialized = false;
@@ -148,11 +155,7 @@ int YuwellLoader::Open(const QString & dirPath) {
     int c = 0;
     for (int i = 0; i < serialNumbers.size(); i++) {
         MachineInfo info = newInfo();
-        info.brand = "Yuwell";
         info.serial = serialNumbers[i];
-        info.version = 1;
-        info.loadername = "YuwellLoader";
-        info.type = MachineType::MT_CPAP;
         m = p_profile->CreateMachine(info);
         QString serialPath = dirPath + "/" + info.serial;
         try {
