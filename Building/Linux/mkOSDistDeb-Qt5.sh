@@ -96,7 +96,7 @@ assignmentcnt=$(($(grep -cE '(^|[[:space:]])TARGET[[:space:]]*=' $OSCARPRO)-1))
 if [[ $assignmentcnt -lt 1 ]]; then
 assignmentcnt=1
 fi
-
+}
 
 VERSION=`awk '/#define VERSION / { gsub(/"/, "", $3); print $3 }' ${SRC}/VERSION`
 if [[ ${VERSION} == *-* ]]; then
