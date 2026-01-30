@@ -3,10 +3,6 @@
 # This script will identify the distribution and release version
 #
 
-if [ -f "*-Qt6.deb" ]; then
-    rm -f *-Qt6.deb
-fi
-
 function gene_script () {
   # generate script shell from 2 files
   # clean_rm
