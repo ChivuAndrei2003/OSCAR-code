@@ -2,9 +2,6 @@
 # No parameter is not required
 # This script will identify the distribution and release version
 #
-if [ -f "*-Qt5.deb" ]; then
-    rm -f *-Qt5.deb
-fi
 
 function gene_script () {
   # generate script shell from 2 files
