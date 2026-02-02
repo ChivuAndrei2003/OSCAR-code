@@ -5,9 +5,9 @@ setlocal
 :::     buildall-qt6.bat 6.10.0
 ::: This batch file confirmed to work with Qt 6.9.3 and 6.10.0
 set	qtVersion=%1
-if "%1" == "" set qtVersion=6.9.3
+if not defined qtVersion set "qtVersion=6.9.3"
+if not defined qtpath set "qtpath=C:\Qt"
 
-set qtpath=C:\Qt
 set minver=1310
 
 ::: This file has been updated to work with Qt 6.9.3 and mingw1310_64

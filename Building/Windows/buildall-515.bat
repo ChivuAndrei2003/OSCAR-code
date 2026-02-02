@@ -1,8 +1,10 @@
 setlocal
 :::@echo off
 ::: You must set these paths to your QT configuration
-set qtpath=C:\Qt
-set qtVersion=5.15.0
+if not defined qtpath set "qtpath=C:\Qt"
+if not defined qtVersion set "qtVersion=5.15.0"
+echo qtpath used is %qtpath%
+echo qtVersion used is %qtVersion%
 
 ::: This file has been updated to work with Qt 5.15.2 and mingw 8.1.0
 :::
