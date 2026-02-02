@@ -3,10 +3,6 @@
 # This script will identify the distribution and release version
 #
 
-if [ -f "*-Qt6.deb" ]; then
-    rm -f *-Qt6.deb
-fi
-
 function gene_script () {
   # generate script shell from 2 files
   # clean_rm
@@ -92,13 +88,15 @@ SRC=${PWD%/*/*}/oscar
 
 
 function getTarget(){
-OSCARPRO=${PWD%/*/*}/oscar/"oscar.pro"
-assignmentcnt=$(($(grep -cE '(^|[[:space:]])TARGET[[:space:]]*=' $OSCARPRO)-1))
-if [[ $assignmentcnt -lt 1 ]]; then
-assignmentcnt=1
-fi
-
-PROGNAME=$(awk -F'=' -v n=$assignmentcnt '/TARGET[[:space:]]*=/{count++; if(count==n){gsub(/^[ \t]+|[ \t]+$/,"",$2); print $2}}' $OSCARPRO)
+    OSCARPRO=${PWD%/*/*}/oscar/"oscar.pro"
+    assignmentcnt=$(($(grep -cE '(^|[[:space:]])TARGET[[:space:]]*=' $OSCARPRO)-1))
+    if [[ $assignmentcnt -lt 1 ]]; then
+        assignmentcnt=1
+    fi
+    PROGNAME=$(awk -F'=' -v n=$assignmentcnt '/TARGET[[:space:]]*=/{count++; if(count==n){gsub(/^[ \t]+|[ \t]+$/,"",$2); print $2}}' $OSCARPRO)
+    if [ -z "$PROGNAME" ]; then
+        PROGNAME="OSCAR"
+    fi
 }
 
 
@@ -183,10 +181,19 @@ echo "osname='$OSNAME'"
 
 deb_file="${package_name}_${VERSION}-${OSNAME}_$archi-Qt6.deb"
 
-# if deb file exists, fatal error
+# if deb file exists, ask what to do
 if [ -f "./$deb_file" ]; then
-    echo "destination file (./$deb_file) exists. fatal error"
-    exit
+    echo
+    read -p "*** WARNING *** : A deb file exists, delete it? (y/N): "  KbdResponse
+    if [[ $KbdResponse == "Y" || $KbdResponse == "y" ]]; then
+            echo "- Yes -"
+            echo "Deleting old file"
+            rm -f ./$deb_file
+        else
+            echo "- No -"
+            echo "Exiting mkOSDistDeb due to existing deb file."
+            exit
+    fi
 fi
 
 getPkg libqt6printsupport
