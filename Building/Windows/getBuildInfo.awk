@@ -19,7 +19,7 @@
     status = v[4] ? v[4] : "r"
     print "#define MyReleaseStatus \"" status "\""
     
-    split("alpha beta gamma rc r", parts, " ")
+    n = split("alpha beta gamma rc r", parts, " ")
     for (i=1; i <= n; i++) dict[parts[i]]=i
     build = dict[status]
     print "#define MyBuildNumber \"" (build * 100) "\""
