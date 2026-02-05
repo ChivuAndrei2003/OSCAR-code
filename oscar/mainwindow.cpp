@@ -1517,6 +1517,7 @@ void MainWindow::DelayedScreenshot()
     QString default_filename = "/screenshot-" + QDateTime::currentDateTime().toString("yyyyMMdd-hhmmss") + ".png";
 
     QString png_filepath;
+
     if (AppSetting->dontAskWhenSavingScreenshots()) {
         png_filepath = p_pref->Get("{home}/Screenshots");
         QDir dir(png_filepath);
@@ -1525,23 +1526,32 @@ void MainWindow::DelayedScreenshot()
         }
         png_filepath += default_filename;
     } else {
-        QString folder = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) + default_filename;
+        QString folder = profilePath(STR_PREF_LastScreenShotPath);  // Added to store the last screenshot path =- Crimson Nape 26/02/05
+        if (folder.isEmpty() == true) {
+            folder = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+        }
+
+        folder += default_filename;
+            // QString folder = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) + default_filename;
         png_filepath = QFileDialog::getSaveFileName(this, tr("Choose where to save screenshot"), folder, tr("Image files (*.png)"));
         if (png_filepath.isEmpty() == false && png_filepath.toLower().endsWith(".png") == false) {
             png_filepath += ".png";
+
+
         }
     }
 
     // png_filepath will be empty if the user canceled the file selection above.
-    if (png_filepath.isEmpty() == false) {
+    if (!png_filepath.isEmpty()) {
         qDebug() << "Saving screenshot to" << png_filepath;
         if (!pixmap.save(png_filepath)) {
             Notify(tr("There was an error saving screenshot to file \"%1\"").arg(QDir::toNativeSeparators(png_filepath)));
         } else {
             Notify(tr("Screenshot saved to file \"%1\"").arg(QDir::toNativeSeparators(png_filepath)));
+            QFileInfo fileInfo(png_filepath);  // Added to store the last screenshot path =- Crimson Nape 26/02/05
+            saveProfilePath(STR_PREF_LastScreenShotPath,fileInfo.absolutePath());
         }
     }
-
     setUpdatesEnabled(false);
     if (daily)
         daily->showSpaceHogs();
