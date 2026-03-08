@@ -9,6 +9,14 @@ const QString yuwell_class_name = "YuwellLoader";
 const unsigned char YUWELL_CPAP = 0x00;
 const unsigned char YUWELL_APAP = 0x01;
 
+const unsigned char YUWELL_FORMATC_CPAP = 0x00;
+const unsigned char YUWELL_FORMATC_S = 0x01;
+const unsigned char YUWELL_FORMATC_T = 0x02;
+const unsigned char YUWELL_FORMATC_ST = 0x03;
+const unsigned char YUWELL_FORMATC_VGPS = 0x04;
+const unsigned char YUWELL_FORMATC_AUTOS = 0x05;
+const unsigned char YUWELL_FORMATC_APAP = 0x06;
+
 struct FormatBSessionSummary {
   QDateTime start;
   QDateTime finish;
@@ -68,6 +76,18 @@ class YuwellFormatB : public YuwellFormat
     virtual int Open();
   private:
     int OpenMachine(Machine *mach, const QString & serial);
+};
+
+class YuwellFormatC : public YuwellFormat
+{
+  public:
+    YuwellFormatC(YuwellLoader &loader, const QString &filePath) : YuwellFormat(loader, filePath) {};
+    virtual QStringList GetModelSerials();
+    virtual bool Detect();
+    virtual int Open();
+  private:
+    int OpenMachine(Machine *mach, const QString & serial);
+    bool OpenSession(Machine *mach, const QString & filename);
 };
 
 // class YuwellLoader;

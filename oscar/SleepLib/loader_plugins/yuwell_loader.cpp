@@ -707,6 +707,346 @@ int YuwellFormatB::OpenMachine(Machine *mach, const QString & serial) {
     return record_count;
 }
 
+bool YuwellFormatC::Detect() {
+    /*
+     * root - \ MODEL-SERIAL
+     *          \ 0100001.BYS <- Data is in here
+     *
+     * Models seen
+     * -----------
+     * YH-830
+     */
+    QDir cardDir(m_filePath);
+
+    QStringList model_serials = GetModelSerials();
+
+    if (model_serials.size() == 0) {
+        return false;
+    }
+
+    qDebug() << "Found Yuwell format C serial number: " << model_serials;
+    return true;
+}
+
+QStringList YuwellFormatC::GetModelSerials() {
+    /*
+     * Find a model/serial number from the inside of a file
+     * instead of a directory name. Much more source-of-truth
+     */
+    QDir cardDir(m_filePath);
+
+    cardDir.setFilter(QDir::NoDotAndDotDot | QDir::Dirs | QDir::NoSymLinks);
+    cardDir.setSorting(QDir::Name);
+
+    QFileInfoList dlist = cardDir.entryInfoList();
+
+    QStringList model_serials;
+
+    for (int i = 0; i < dlist.size(); i++) {
+        // Iterate until we find our first file with a model/serial number
+        QFileInfo fi = dlist.at(i);
+        QString filename = fi.fileName();
+
+        if (filename.toUpper().startsWith("YH")) {
+            // Its tempting to use the directory as the model/serial, but there's a source of truth in each file
+            QDir machineDir (m_filePath + "/" + filename);
+            machineDir.setFilter(QDir::NoDotAndDotDot | QDir::Files | QDir::NoSymLinks);
+            machineDir.setSorting(QDir::Name);
+
+            QStringList filters;
+            filters << "*.BYS";
+            machineDir.setNameFilters(filters);
+            QFileInfoList flist = machineDir.entryInfoList();
+            if (flist.size() >= 1) { // Found data
+                QFileInfo ex = flist.at(0);
+                QFile bysFile(m_filePath + "/" + filename + "/" + ex.fileName());
+
+                if (bysFile.open(QFile::ReadOnly)) {
+                    QByteArray header = bysFile.read(0xA0);
+
+                    if (header.size() == 0xA0) {
+                        QDataStream in(header);
+                        in.setVersion(QDataStream::Qt_4_8);
+
+                        QByteArray raw_model_serial(16, Qt::Uninitialized);
+
+                        in.skipRawData(0x27);
+                        in.readRawData(raw_model_serial.data(), 16);
+
+                        QString model_serial(raw_model_serial);
+                        if (model_serial.startsWith("YH") && !model_serials.contains(model_serial)) {
+                            model_serials << model_serial;
+                        }
+                    }
+                    bysFile.close();
+                }
+            }
+        }
+    }
+    return model_serials;
+}
+
+int YuwellFormatC::OpenMachine(Machine *mach, const QString & serial)
+{
+    emit m_loader->updateMessage(QObject::tr("Getting Ready..."));
+    emit m_loader->setProgressValue(0);
+    QCoreApplication::processEvents();
+
+    QString serialPath = m_filePath + "/" + serial;
+    QDir dir(serialPath);
+
+    if (!dir.exists() || (!dir.isReadable())) {
+        return -1;
+    }
+
+    m_loader->backupData(mach, m_filePath);
+
+    calc_leaks = p_profile->cpap->calculateUnintentionalLeaks();
+    lpm4 = p_profile->cpap->custom4cmH2OLeaks();
+    lpm20 = p_profile->cpap->custom20cmH2OLeaks();
+
+    dir.setFilter(QDir::NoDotAndDotDot | QDir::Files | QDir::NoSymLinks);
+    dir.setSorting(QDir::Name);
+    QFileInfoList flist = dir.entryInfoList();
+
+    emit m_loader->updateMessage(QObject::tr("Reading data files..."));
+    QCoreApplication::processEvents();
+
+    Sessions.clear();
+
+    QString filename, fpath;
+    emit m_loader->setProgressMax(flist.size());
+
+    // There's only one file type with an extension .BYS containing a header and line data
+    for (int i = 0; i < flist.size(); i++) {
+        emit m_loader->setProgressValue(i);
+        QFileInfo fi = flist.at(i);
+        filename = fi.fileName();
+        fpath = serialPath + "/" + filename;
+
+        OpenSession(mach, fpath);
+    }
+
+    int c = Sessions.size();
+    qDebug() << "Yuwell Format C Loader found" << c << "sessions";
+
+    emit m_loader->updateMessage(QObject::tr("Finishing up..."));
+    QCoreApplication::processEvents();
+
+    m_loader->finish();
+
+    return c;
+}
+
+bool YuwellFormatC::OpenSession(Machine *mach, const QString & filename)
+{
+    qDebug() << "Opening session " << filename;
+    QFile file(filename);
+
+    if (!file.open(QFile::ReadOnly)) {
+        qWarning() << "Yuwell Session Couldn't open " << filename;
+        return false;
+    }
+
+    // Read header of summary file, 60 bytes
+    QByteArray header;
+    header = file.read(0x3C);
+
+    if (header.size() != 0x3C) {
+        qWarning() << "Yuwell Session Short file " << filename;
+        file.close();
+        return false;
+    }
+
+    QDataStream in(header);
+    in.setVersion(QDataStream::Qt_4_8);
+    in.setByteOrder(QDataStream::LittleEndian);
+
+    short int start_year;
+    unsigned char start_month, start_day, start_hour, start_minute, start_second;
+    short int finish_year;
+    unsigned char finish_month, finish_day, finish_hour, finish_minute, finish_second;
+
+    in >> start_year;
+    in >> start_month;
+    in >> start_day;
+    in >> start_hour;
+    in >> start_minute;
+    in >> start_second;
+
+    in >> finish_year;
+    in >> finish_month;
+    in >> finish_day;
+    in >> finish_hour;
+    in >> finish_minute;
+    in >> finish_second;
+
+    QDateTime start = QDateTime(QDate(start_year, start_month, start_day), QTime(start_hour, start_minute, start_second), QTimeZone::systemTimeZone());
+    QDateTime finish = QDateTime(QDate(finish_year, finish_month, finish_day), QTime(finish_hour, finish_minute, finish_second), QTimeZone::systemTimeZone());
+
+    qDebug() << "Start time: " << start;
+    qDebug() << "Finish time: " << finish;
+
+    short int record_count;
+    unsigned char humidity_settings;
+    QByteArray raw_model_serial(16, Qt::Uninitialized);
+
+    in >> record_count;
+    in.skipRawData(5);
+    in >> humidity_settings;
+    in.skipRawData(17);
+    in.readRawData(raw_model_serial.data(), 16);
+    in.skipRawData(5);
+
+    QString model_serial(raw_model_serial);
+    mach->setModel(model_serial);
+
+    unsigned char maximum_pressure;
+    maximum_pressure = 150; // TODO: This doesn't seem to exist?
+    // Missing stuff, especially the CPAP mode and ramp time
+    // unsigned char mode, minimum_pressure, maximum_pressure;
+    // unsigned char avg_leak_volume, avg_pressure;
+    // in >> mode;  // 0x00=CPAP, 0x01=APAP
+    // in >> ramp_up_time;  // Minutes
+    // in >> initial_pressure;
+    // in >> minimum_pressure;
+    // in >> maximum_pressure;
+    // in >> avg_leak_volume;
+    // in >> avg_pressure;
+
+    quint32 ts;
+    ts = start.toSecsSinceEpoch();  // Create timestamp from session start
+    if (!mach->SessionExists(ts)) {
+        Session *sess = new Session(mach, ts);
+        sess->really_set_first(qint64(ts) * 1000L);
+        sess->really_set_last(qint64(finish.toSecsSinceEpoch()) * 1000L);
+
+        sess->settings[CPAP_Mode] = -1;
+        sess->settings[Yuwell_Humidity] = humidity_settings;
+
+        EventList *LK = sess->AddEventList(CPAP_LeakTotal, EVL_Event, 0.1F);
+        EventList *PR = sess->AddEventList(CPAP_Pressure, EVL_Event, 0.1F);
+        EventList *OA = sess->AddEventList(CPAP_Obstructive, EVL_Event);
+        EventList *CA = sess->AddEventList(CPAP_ClearAirway, EVL_Event);
+        EventList *H =  sess->AddEventList(CPAP_Hypopnea, EVL_Event);
+        EventList *TV = sess->AddEventList(CPAP_TidalVolume, EVL_Event, 1);
+        EventList *RR = sess->AddEventList(CPAP_RespRate, EVL_Event, 1);
+
+        qint64 ti;
+        ti = qint64(ts) * 1000L;
+
+        for (int i = 0; i < record_count; i++) {
+            QCoreApplication::processEvents();
+            QByteArray record;
+
+            record = file.read(0x28);
+
+            if (record.size() != 0x28) {
+                qWarning() << "Yuwell Session Record Short" << filename;
+                file.close();
+                return false;
+            }
+
+            QDataStream in(record);
+            in.setVersion(QDataStream::Qt_4_8);
+            in.setByteOrder(QDataStream::LittleEndian);
+
+            unsigned char mode, pressure, initial_pressure, ramp, leak_volume, minute_volume, inspiratory_ratio, respiratory_rate;
+            short int tidal_volume;
+            unsigned char oai, hi, cai;
+            in.skipRawData(1); // Always 0xF9
+            in >> mode; // Weird that this records the session mode on every log line. Maybe you can change mode half-way through a session on this model?
+            in.skipRawData(10);
+            in >> pressure;
+            in >> initial_pressure;
+            in.skipRawData(4);
+            in >> ramp;
+            in.skipRawData(2);
+            in >> tidal_volume;
+            in >> leak_volume;
+            in.skipRawData(1);
+            in >> minute_volume;
+            in.skipRawData(5);
+            in >> inspiratory_ratio;
+            in.skipRawData(2);
+            in >> respiratory_rate;
+            in >> oai;
+            in >> hi;
+            in.skipRawData(1);
+            in >> cai;
+            in.skipRawData(1);
+
+            // For some odd reason, these settings are the line items not the header
+            if (sess->settings[CPAP_Mode] == -1) {
+                sess->settings[Yuwell_Ramp] = ramp;
+                if (mode == YUWELL_FORMATC_CPAP) {
+                    sess->settings[CPAP_Mode] = (int)MODE_CPAP;
+                    sess->settings[CPAP_Pressure] = initial_pressure / 10.0;
+                } else if (mode == YUWELL_FORMATC_APAP) {
+                    sess->settings[CPAP_Mode] = (int)MODE_APAP;
+                    sess->settings[CPAP_PressureMin] = pressure / 10.0;
+                    sess->settings[CPAP_PressureMax] = maximum_pressure / 10.0;
+                } else {
+                    sess->settings[CPAP_Mode] = (int)MODE_UNKNOWN;
+                }
+            }
+
+            PR->AddEvent(ti + (i * 60000), pressure); // Samples are every 60 seconds
+            TV->AddEvent(ti + (i * 60000), tidal_volume);
+            RR->AddEvent(ti + (i * 60000), respiratory_rate);
+
+            if (oai > 0) {
+                OA->AddEvent(ti + (i * 60000), 0);
+            }
+            if (hi > 0) {
+                H->AddEvent(ti + (i * 60000), 0);
+            }
+            if (cai > 0) {
+                CA->AddEvent(ti + (i * 60000), 0);
+            }
+            if (leak_volume > 0) {
+                LK->AddEvent(ti + (i * 60000), leak_volume);
+            }
+        }
+        sess->SetChanged(true);
+        Sessions[ts] = sess;
+        sess->UpdateSummaries();
+        sess->Store(mach->getDataPath());
+        mach->AddSession(sess);
+    }
+
+    return true;
+}
+
+int YuwellFormatC::Open() {
+    // Start with m_filePath and do the import
+    QStringList model_serials = GetModelSerials();
+
+    Machine *m;
+
+    int c = 0;
+    for (int i = 0; i < model_serials.size(); i++) {
+        MachineInfo info = m_loader->newInfo();
+        info.serial = model_serials[i];
+        m = p_profile->CreateMachine(info);
+        try {
+            if (m) {
+                c += OpenMachine(m, model_serials[i]);
+                m->Save();
+            }
+        } catch (OneTypePerDay& e) {
+            Q_UNUSED(e)
+            p_profile->DelMachine(m);
+            QMessageBox::warning(nullptr, m_loader->tr("Import Error"),
+                                 m_loader->tr("This device Record cannot be imported in this profile.")+"\n\n"+m_loader->tr("The Day records overlap with already existing content."),
+                                 QMessageBox::Ok);
+            delete m;
+        }
+    }
+
+    return c;
+}
+
 YuwellLoader::YuwellLoader() {
     m_type = MT_CPAP;
 
@@ -734,7 +1074,7 @@ YuwellFormat* YuwellLoader::YuwellFactory(const QString & givenPath) {
     QList<YuwellFormat*> candidates;
     candidates << new YuwellFormatA(*this, givenPath);
     candidates << new YuwellFormatB(*this, givenPath);
-    //candidates << new YuwellFormatC(givenPath);
+    candidates << new YuwellFormatC(*this, givenPath);
 
     YuwellFormat* match = nullptr;
     for(YuwellFormat* format : candidates) {
